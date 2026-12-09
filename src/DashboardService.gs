@@ -9,7 +9,22 @@ function getDashboardData(clientName, access) {
     ? null
     : function (branch) { return branch === access.branchScope; };
 
-  var clients = listClients_(true);
+  // Dashboard-only restriction: Manage Data's Client list has ~40 entries,
+  // but PPA Balance/prefunding is only a real arrangement for whichever
+  // clients actually have a (non-void) Top-up on record -- every other
+  // client just has ordinary jobs with no prefunding relationship, so a
+  // PPA Balance/Forecast dashboard for them would be meaningless (and, as
+  // of writing, is always exactly BNG Trading Co. Ltd / Antap PNG Ltd /
+  // WIMBLE CO.,LTD -- derived here rather than hardcoded so it stays
+  // correct the moment any other client gets topped up). Register Job,
+  // Top-up, and the Reports filters are unaffected -- they still list
+  // every active client, since a NEW prefunding client has to be
+  // selectable there before they can ever show up here.
+  var topupClientNames = {};
+  listTopUps_().forEach(function (t) {
+    if (!t['Void']) topupClientNames[t['Client Name']] = true;
+  });
+  var clients = listClients_(true).filter(function (c) { return topupClientNames[c['Client Name']]; });
   if (!clientName && clients.length) clientName = clients[0]['Client Name'];
 
   var balance = clientName ? getClientBalance_(clientName) : 0;
