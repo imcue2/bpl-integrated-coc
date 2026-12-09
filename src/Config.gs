@@ -14,7 +14,7 @@ var CONFIG = {
 
   MODULE_CODE: 'COC',
   MODULE_NAME: 'COC Prefunding Forecast',
-  VERSION: '2.0.0',
+  VERSION: '2.1.0',
 
   // BPL Integrated Monitoring shell's own web app — "Back to Hub" link and
   // Log out (which invalidates the session everywhere, not just here,
