@@ -308,26 +308,32 @@ var APP = {
     label.innerHTML = 'Assessment Category' + (!rules.blankAllowed ? ' <span class="req">*</span>' : '');
   },
 
+  // Shared by populateDropdowns (bootstrap-time, full lists) and
+  // renderDashboard (re-populates dashboardClientFilter on every load from
+  // the Dashboard-specific, Top-up-restricted client list -- see below).
+  fillSelect: function (select, values, placeholder) {
+    var previousValue = select.value;
+    select.innerHTML = '';
+    if (placeholder) {
+      var opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = placeholder;
+      select.appendChild(opt);
+    }
+    values.forEach(function (v) {
+      var opt = document.createElement('option');
+      opt.value = v;
+      opt.textContent = v;
+      select.appendChild(opt);
+    });
+    if (values.indexOf(previousValue) !== -1) select.value = previousValue;
+  },
+
   populateDropdowns: function (data) {
     var self = this;
+    var fillSelect = function (select, values, placeholder) { self.fillSelect(select, values, placeholder); };
 
-    function fillSelect(select, values, placeholder) {
-      select.innerHTML = '';
-      if (placeholder) {
-        var opt = document.createElement('option');
-        opt.value = '';
-        opt.textContent = placeholder;
-        select.appendChild(opt);
-      }
-      values.forEach(function (v) {
-        var opt = document.createElement('option');
-        opt.value = v;
-        opt.textContent = v;
-        select.appendChild(opt);
-      });
-    }
-
-    document.querySelectorAll('#dashboardClientFilter, #etaClientFilter, #jobClientFilter, #allJobsClientFilter').forEach(function (sel) {
+    document.querySelectorAll('#etaClientFilter, #jobClientFilter, #allJobsClientFilter').forEach(function (sel) {
       fillSelect(sel, data.clients, 'All Clients');
     });
     document.querySelectorAll('#etaPortFilter, #jobPortFilter, #allJobsPortFilter').forEach(function (sel) {
@@ -424,6 +430,12 @@ var APP = {
   },
 
   renderDashboard: function (data) {
+    // Dashboard's client list is its own restricted set (Top-up-bearing
+    // clients only -- see getDashboardData), separate from the full
+    // Manage Data list every other client dropdown uses, so it can't be
+    // filled once at bootstrap like the others -- it has to be
+    // (re-)populated here, every time, from this response.
+    this.fillSelect(document.getElementById('dashboardClientFilter'), data.clients, 'All Clients');
     if (data.clientName) document.getElementById('dashboardClientFilter').value = data.clientName;
 
     var balCard = data.balanceCard;
