@@ -114,6 +114,33 @@ function safeCellStr_(v) {
 }
 
 /**
+ * Deep version of safeCellStr_, applied once at the actual google.script.run
+ * boundary (every api_* return in Code.gs) instead of field-by-field inside
+ * each service function. Walks the whole response and converts any raw Date
+ * — however deeply nested, in an array, or in a column nobody thought to
+ * guard — to a plain date string, recursing into plain objects and arrays.
+ * This is what makes the raw-Date-leak bug class (see safeCellStr_) a
+ * permanent, structural non-issue: a new field or a new free-text column
+ * that happens to parse as a date can never again silently break a whole
+ * response, because nothing reaches the client without passing through here
+ * first. __row (sheetToObjects_'s internal row-number bookkeeping) is
+ * stripped since it's never meant to leave the server.
+ */
+function sanitizeForClient_(v) {
+  if (v instanceof Date) return toIsoDateStr_(v);
+  if (Array.isArray(v)) return v.map(sanitizeForClient_);
+  if (v && typeof v === 'object') {
+    var out = {};
+    for (var k in v) {
+      if (k === '__row') continue;
+      out[k] = sanitizeForClient_(v[k]);
+    }
+    return out;
+  }
+  return v;
+}
+
+/**
  * Composes the displayed Remarks column: "{Lane} / {Category} - {remarks
  * text}", omitting whichever of Lane/Category is blank, and omitting the
  * " - " separator entirely if there's no free-text remarks. E.g.

@@ -61,7 +61,7 @@ function requireAccess_(token) {
 /** Logs out everywhere (shell + every module), since it deletes the shared session row. No access check — logout must always succeed. */
 function api_logout(token) {
   invalidateSession_(token);
-  return { status: 'OK', hubUrl: CONFIG.HUB_URL };
+  return sanitizeForClient_({ status: 'OK', hubUrl: CONFIG.HUB_URL });
 }
 
 function actorName_(session) {
@@ -69,9 +69,11 @@ function actorName_(session) {
 }
 
 // Kept consistent with branchAllowed_ (Auth.gs) -- see its comment for why
-// 'N/A'/'Both' are always visible rather than treated as one specific branch.
+// 'N/A'/'Both' are always visible rather than treated as one specific branch,
+// and for why SuperUser/Admin/Branch Admin always bypass branch scoping
+// entirely (null = "no filter, show every branch").
 function branchFilterFor_(access) {
-  if (access.role === 'SuperUser' || access.branchScope === 'Both') return null;
+  if (access.role === 'SuperUser' || access.role === 'Admin' || access.role === 'Branch Admin' || access.branchScope === 'Both') return null;
   var scope = access.branchScope;
   return function (branch) { return branch === scope || branch === 'N/A' || branch === 'Both'; };
 }
@@ -80,7 +82,7 @@ function branchFilterFor_(access) {
 
 function api_getBootstrap(token) {
   var ctx = requireAccess_(token);
-  return {
+  return sanitizeForClient_({
     session: {
       userId: ctx.session.userId,
       fullName: actorName_(ctx.session)
@@ -95,50 +97,50 @@ function api_getBootstrap(token) {
     assessmentLanes: CONFIG.ASSESSMENT_LANES,
     assessmentCategories: CONFIG.ASSESSMENT_CATEGORIES,
     assessmentLaneCategoryRules: CONFIG.ASSESSMENT_LANE_CATEGORY_RULES
-  };
+  });
 }
 
 // ---- Dashboard ----
 
 function api_getDashboard(token, clientName) {
   var ctx = requireAccess_(token);
-  return getDashboardData(clientName, ctx.access);
+  return sanitizeForClient_(getDashboardData(clientName, ctx.access));
 }
 
 function api_getForecastByEta(token, clientName, iNumber, port) {
   var ctx = requireAccess_(token);
-  return getForecastByEta_(clientName, branchFilterFor_(ctx.access), iNumber, port);
+  return sanitizeForClient_(getForecastByEta_(clientName, branchFilterFor_(ctx.access), iNumber, port));
 }
 
 function api_getForecastByJob(token, clientName, iNumber, status, port, registeredBy) {
   var ctx = requireAccess_(token);
-  return getForecastByJob_(clientName, branchFilterFor_(ctx.access), iNumber, status, port, registeredBy);
+  return sanitizeForClient_(getForecastByJob_(clientName, branchFilterFor_(ctx.access), iNumber, status, port, registeredBy));
 }
 
 function api_getAllJobs(token, clientName, etaFrom, etaTo, iNumber, status, jobNumber, port, regFrom, regTo) {
   var ctx = requireAccess_(token);
-  return listAllJobs_(clientName, branchFilterFor_(ctx.access), etaFrom, etaTo, iNumber, status, jobNumber, port, regFrom, regTo);
+  return sanitizeForClient_(listAllJobs_(clientName, branchFilterFor_(ctx.access), etaFrom, etaTo, iNumber, status, jobNumber, port, regFrom, regTo));
 }
 
 function api_getKpi(token, year, month, clientName, registeredBy) {
   var ctx = requireAccess_(token);
-  return getKpiData_(year, month, clientName, branchFilterFor_(ctx.access), registeredBy);
+  return sanitizeForClient_(getKpiData_(year, month, clientName, branchFilterFor_(ctx.access), registeredBy));
 }
 
 function api_getVesselEtaGroups(token) {
   var ctx = requireAccess_(token);
-  return getVesselEtaGroups_(branchFilterFor_(ctx.access));
+  return sanitizeForClient_(getVesselEtaGroups_(branchFilterFor_(ctx.access)));
 }
 
 function api_getJobUpdateCandidates(token) {
   var ctx = requireAccess_(token);
-  return listJobUpdateCandidates_(ctx.access, actorName_(ctx.session), branchFilterFor_(ctx.access));
+  return sanitizeForClient_(listJobUpdateCandidates_(ctx.access, actorName_(ctx.session), branchFilterFor_(ctx.access)));
 }
 
 function api_getDialUpCandidates(token) {
   var ctx = requireAccess_(token);
   if (!isAdminLike_(ctx.access)) throw new Error('Only Admin and above may process Dial-up.');
-  return listDialUpCandidates_(branchFilterFor_(ctx.access));
+  return sanitizeForClient_(listDialUpCandidates_(branchFilterFor_(ctx.access)));
 }
 
 // ---- Forms ----
@@ -150,7 +152,7 @@ function api_registerJob(token, form) {
   // their own resolved branch scope (Branch Scope from User Module
   // Access, or Branch Admin Of for a Branch Admin, or 'Both' for a
   // SuperUser) is what gets written onto the job.
-  return registerJob(form, actorName_(ctx.session), ctx.access.branchScope);
+  return sanitizeForClient_(registerJob(form, actorName_(ctx.session), ctx.access.branchScope));
 }
 
 /** Dial-up and Top-up are Admin/SuperUser only — confirmed, brokers (Admin role) are the only ones who process these. */
@@ -161,13 +163,13 @@ function api_dialUp(token, form) {
   if (job && !branchAllowed_(ctx.access, job['Branch'])) {
     throw new Error('You do not have access to branch "' + job['Branch'] + '".');
   }
-  return dialUpJob(form, actorName_(ctx.session));
+  return sanitizeForClient_(dialUpJob(form, actorName_(ctx.session)));
 }
 
 function api_topUp(token, form) {
   var ctx = requireAccess_(token);
   if (!isAdminLike_(ctx.access)) throw new Error('Only Admin and above may process Top-up.');
-  return topUpClient(form, actorName_(ctx.session));
+  return sanitizeForClient_(topUpClient(form, actorName_(ctx.session)));
 }
 
 /**
@@ -188,14 +190,14 @@ function api_updateJob(token, form) {
   if (ctx.access.role === 'Staff' && job['Registered By'] !== actorName_(ctx.session)) {
     throw new Error('You may only update jobs you registered yourself.');
   }
-  return updateJob_(form, actorName_(ctx.session));
+  return sanitizeForClient_(updateJob_(form, actorName_(ctx.session)));
 }
 
 /** Update Vessel ETA tab — bulk-apply a new ETA to every eligible job sharing (vesselName, port). */
 function api_updateVesselEta(token, vesselName, port, newEta) {
   var ctx = requireAccess_(token);
   if (!canEdit_(ctx.access)) throw new Error('You do not have permission to update vessel ETAs.');
-  return updateVesselEtaBulk_(vesselName, port, newEta, actorName_(ctx.session));
+  return sanitizeForClient_(updateVesselEtaBulk_(vesselName, port, newEta, actorName_(ctx.session)));
 }
 
 // ---- Manage Data (Admin-like only) ----
@@ -203,19 +205,19 @@ function api_updateVesselEta(token, vesselName, port, newEta) {
 function api_manageDataList(token, type) {
   var ctx = requireAccess_(token);
   if (!isAdminLike_(ctx.access)) throw new Error('Manage Data is Admin-only.');
-  return manageDataList(type);
+  return sanitizeForClient_(manageDataList(type));
 }
 
 function api_manageDataSave(token, type, record) {
   var ctx = requireAccess_(token);
   if (!isAdminLike_(ctx.access)) throw new Error('Manage Data is Admin-only.');
-  return manageDataSave(type, record, actorName_(ctx.session));
+  return sanitizeForClient_(manageDataSave(type, record, actorName_(ctx.session)));
 }
 
 function api_manageDataSetActive(token, type, key, active) {
   var ctx = requireAccess_(token);
   if (!isAdminLike_(ctx.access)) throw new Error('Manage Data is Admin-only.');
-  return manageDataSetActive(type, key, active, actorName_(ctx.session));
+  return sanitizeForClient_(manageDataSetActive(type, key, active, actorName_(ctx.session)));
 }
 
 // ---- Audit Log (Admin-like only) ----
@@ -227,7 +229,7 @@ function api_getAuditLog(token, filters) {
     filters = filters || {};
     filters.branch = ctx.access.branchScope;
   }
-  return getAuditLog_(filters);
+  return sanitizeForClient_(getAuditLog_(filters));
 }
 
 // ---- Manage Error (Admin-like only) ----
@@ -235,7 +237,7 @@ function api_getAuditLog(token, filters) {
 function api_listVoidableRecords(token) {
   var ctx = requireAccess_(token);
   if (!isAdminLike_(ctx.access)) throw new Error('Manage Error is Admin-only.');
-  return listVoidableRecords_();
+  return sanitizeForClient_(listVoidableRecords_());
 }
 
 function api_voidJob(token, recordId, reason) {
@@ -245,11 +247,11 @@ function api_voidJob(token, recordId, reason) {
   if (job && !branchAllowed_(ctx.access, job['Branch'])) {
     throw new Error('You do not have access to branch "' + job['Branch'] + '".');
   }
-  return voidJob(recordId, reason, actorName_(ctx.session));
+  return sanitizeForClient_(voidJob(recordId, reason, actorName_(ctx.session)));
 }
 
 function api_voidTopUp(token, recordId, reason) {
   var ctx = requireAccess_(token);
   if (!isAdminLike_(ctx.access)) throw new Error('Manage Error is Admin-only.');
-  return voidTopUp(recordId, reason, actorName_(ctx.session));
+  return sanitizeForClient_(voidTopUp(recordId, reason, actorName_(ctx.session)));
 }
