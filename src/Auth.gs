@@ -169,10 +169,23 @@ function lookupUserModuleAccess_(userId) {
 }
 
 /** True if `access` can see/act on records for `branch` ('POM' | 'LAE'). */
+/**
+ * A job's Branch is 'N/A' or 'Both' whenever it was registered by someone
+ * without a specific branch of their own (an Admin, or a Both-scoped
+ * Branch Admin/SuperUser) -- see registerJob()/api_registerJob, which
+ * stamps the registering user's own resolved branch onto the job. That
+ * means 'N/A' represents "no specific branch was attributable", not "this
+ * job belongs to a literal branch called N/A" -- a POM- or LAE-scoped
+ * viewer must still be able to see and act on it, or they'd see nothing
+ * at all unless someone with their exact branch happened to register the
+ * job themselves (which, in practice, almost never happens -- COC's
+ * actual day-to-day registrants are Admin/Both-scoped).
+ */
 function branchAllowed_(access, branch) {
   if (access.role === 'SuperUser') return true;
   var scope = access.branchScope;
   if (scope === 'Both') return true;
+  if (branch === 'N/A' || branch === 'Both') return true;
   return scope === branch;
 }
 

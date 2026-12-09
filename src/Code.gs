@@ -68,10 +68,12 @@ function actorName_(session) {
   return (session.payload && session.payload.fullName) || session.userId;
 }
 
+// Kept consistent with branchAllowed_ (Auth.gs) -- see its comment for why
+// 'N/A'/'Both' are always visible rather than treated as one specific branch.
 function branchFilterFor_(access) {
   if (access.role === 'SuperUser' || access.branchScope === 'Both') return null;
   var scope = access.branchScope;
-  return function (branch) { return branch === scope; };
+  return function (branch) { return branch === scope || branch === 'N/A' || branch === 'Both'; };
 }
 
 // ---- Bootstrap ----
