@@ -180,9 +180,13 @@ function lookupUserModuleAccess_(userId) {
  * at all unless someone with their exact branch happened to register the
  * job themselves (which, in practice, almost never happens -- COC's
  * actual day-to-day registrants are Admin/Both-scoped).
+ *
+ * SuperUser, Admin, and Branch Admin all bypass branch scoping entirely —
+ * confirmed: every admin-like role sees/acts on every job regardless of
+ * branch. Only Staff (and View, which can't edit anyway) stay branch-scoped.
  */
 function branchAllowed_(access, branch) {
-  if (access.role === 'SuperUser') return true;
+  if (access.role === 'SuperUser' || access.role === 'Admin' || access.role === 'Branch Admin') return true;
   var scope = access.branchScope;
   if (scope === 'Both') return true;
   if (branch === 'N/A' || branch === 'Both') return true;
